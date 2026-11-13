@@ -450,37 +450,42 @@ export default function ResearchWorkspacePage({
 }) {
   // State opsi filter dinamis dari database riil
   const [filterOptions, setFilterOptions] = useState({
-    banks: [
-      { code: 'BBCA', name: 'PT Bank Central Asia Tbk' },
-      { code: 'BBNI', name: 'PT Bank Negara Indonesia (Persero) Tbk' },
-      { code: 'BBRI', name: 'PT Bank Rakyat Indonesia (Persero) Tbk' },
-      { code: 'BMRI', name: 'PT Bank Mandiri (Persero) Tbk' }
-    ],
-    years: ['2026', '2025', '2024', '2023'],
-    quarters: ['Q1', 'Q2', 'Q3', 'Tahunan']
+    banks: [],
+    years: [],
+    quarters: []
   });
+
+  // State filter untuk New Chat view
+  const [newPromptText, setNewPromptText] = useState('');
+  const [newSelectedBanks, setNewSelectedBanks] = useState([]);
+  const [newSelectedYears, setNewSelectedYears] = useState([]);
+  const [newSelectedQuarters, setNewSelectedQuarters] = useState([]);
 
   useEffect(() => {
     let mounted = true;
     fetchFilterOptions().then((opts) => {
       if (mounted && opts) {
-        setFilterOptions((prev) => ({
-          banks: opts.banks || prev.banks,
-          years: opts.years || prev.years,
-          quarters: opts.quarters || prev.quarters
-        }));
+        const banks = opts.banks || [];
+        const years = opts.years || [];
+        const quarters = opts.quarters || [];
+        setFilterOptions({ banks, years, quarters });
+
+        if (banks.length > 0) {
+          const firstBank = typeof banks[0] === 'object' ? banks[0].code : banks[0];
+          setNewSelectedBanks((prev) => (prev.length > 0 ? prev : [firstBank]));
+        }
+        if (years.length > 0) {
+          setNewSelectedYears((prev) => (prev.length > 0 ? prev : [years[0]]));
+        }
+        if (quarters.length > 0) {
+          setNewSelectedQuarters((prev) => (prev.length > 0 ? prev : [quarters[0]]));
+        }
       }
     });
     return () => {
       mounted = false;
     };
   }, []);
-
-  // State filter untuk New Chat view
-  const [newPromptText, setNewPromptText] = useState('');
-  const [newSelectedBanks, setNewSelectedBanks] = useState(['BBCA']);
-  const [newSelectedYears, setNewSelectedYears] = useState(['2026']);
-  const [newSelectedQuarters, setNewSelectedQuarters] = useState(['Q1']);
 
   // State input obrolan lanjutan di thread view
   const [threadInput, setThreadInput] = useState('');

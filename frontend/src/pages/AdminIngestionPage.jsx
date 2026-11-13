@@ -45,10 +45,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
   const [serverFiles, setServerFiles] = useState([]);
   const [storageStats, setStorageStats] = useState({
     collection_name: 'idx_financial_statements',
-    total_chunks: 751,
-    storage_used: '25.3 MB',
-    storage_capacity: '10 GB',
-    storage_percentage: 1
+    total_chunks: 0,
+    storage_used: '0 MB',
+    storage_capacity: 'N/A',
+    storage_percentage: 0,
+    embedding_model: '-',
+    dimension: 0
   });
 
   // State Berkas Unggahan (Awalnya kosong / belum ada berkas)
@@ -66,7 +68,6 @@ export default function AdminIngestionPage({ onBackToResearch }) {
   const [showAdvancedParams, setShowAdvancedParams] = useState(false);
   const [chunkSize, setChunkSize] = useState(1000);
   const [overlapWindow, setOverlapWindow] = useState(100);
-  const [embeddingModel] = useState('paraphrase-multilingual-MiniLM-L12-v2');
 
   // State Pipeline Proses
   const [pipelineRunning, setPipelineRunning] = useState(false);
@@ -213,7 +214,7 @@ export default function AdminIngestionPage({ onBackToResearch }) {
   return (
     <div className="flex-1 overflow-y-auto px-6 md:px-10 lg:px-16 py-8 bg-[#F8F9FA] font-sans">
       <div className="max-w-5xl mx-auto space-y-6 pb-20">
-        
+
         {/* Top Back Action Bar */}
         <div className="flex items-center justify-between">
           <button
@@ -296,11 +297,10 @@ export default function AdminIngestionPage({ onBackToResearch }) {
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current && fileInputRef.current.click()}
-            className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
-              isDragging
+            className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${isDragging
                 ? 'border-emerald-500 bg-emerald-50/50'
                 : 'border-gray-300 hover:border-emerald-400 bg-gray-50/50 hover:bg-emerald-50/20'
-            }`}
+              }`}
           >
             <div className="flex flex-col items-center justify-center space-y-2">
               <div className="w-12 h-12 rounded-full bg-emerald-100/80 text-emerald-700 flex items-center justify-center">
@@ -518,9 +518,11 @@ export default function AdminIngestionPage({ onBackToResearch }) {
               <div className="p-3 bg-gray-50 rounded-xl border border-gray-200/80 space-y-1">
                 <span className="text-[10px] uppercase text-gray-500 font-semibold">Model Embedding Vektor</span>
                 <div className="h-8 flex items-center px-2 bg-gray-100 rounded text-xs font-semibold text-emerald-800 truncate">
-                  {embeddingModel}
+                  {storageStats.embedding_model || '-'}
                 </div>
-                <p className="text-[10px] text-gray-400 leading-tight">Output: 768 Dimensi Vektor Multilingual.</p>
+                <p className="text-[10px] text-gray-400 leading-tight">
+                  Output: {storageStats.dimension || '-'} Dimensi Vektor Multilingual.
+                </p>
               </div>
             </div>
           )}
@@ -543,10 +545,10 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 {pipelineRunning
                   ? `Memproses Ingesti (${pipelineProgress}%)`
                   : ingestionComplete
-                  ? 'Ingesti Berhasil: Berkas Tersimpan di ChromaDB'
-                  : selectedFile
-                  ? 'Berkas Siap Diproses'
-                  : 'Menunggu Pemilihan Berkas'}
+                    ? 'Ingesti Berhasil: Berkas Tersimpan di ChromaDB'
+                    : selectedFile
+                      ? 'Berkas Siap Diproses'
+                      : 'Menunggu Pemilihan Berkas'}
               </span>
             </div>
           </div>
@@ -554,13 +556,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
           {/* 4 Pipeline Stages */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
             {/* Tahap 1: Ekstraksi Dokumen */}
-            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${
-              pipelineProgress >= 25
+            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${pipelineProgress >= 25
                 ? 'bg-emerald-50/50 border-emerald-200'
                 : pipelineRunning && pipelineProgress < 25
-                ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
-                : 'bg-gray-50/80 border-gray-200/80'
-            }`}>
+                  ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
+                  : 'bg-gray-50/80 border-gray-200/80'
+              }`}>
               <div className="flex items-center justify-between">
                 {pipelineProgress >= 25 ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -569,13 +570,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 ) : (
                   <Circle className="w-4 h-4 text-gray-300" />
                 )}
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                  pipelineProgress >= 25
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${pipelineProgress >= 25
                     ? 'bg-emerald-100 text-emerald-800'
                     : pipelineRunning && pipelineProgress < 25
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-gray-100 text-gray-500'
-                }`}>
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-gray-100 text-gray-500'
+                  }`}>
                   {pipelineProgress >= 25 ? 'Selesai' : pipelineRunning && pipelineProgress < 25 ? 'Memproses...' : 'Menunggu'}
                 </span>
               </div>
@@ -584,13 +584,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
             </div>
 
             {/* Tahap 2: Pemotongan Semantik */}
-            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${
-              pipelineProgress >= 50
+            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${pipelineProgress >= 50
                 ? 'bg-emerald-50/50 border-emerald-200'
                 : pipelineRunning && pipelineProgress >= 25 && pipelineProgress < 50
-                ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
-                : 'bg-gray-50/80 border-gray-200/80'
-            }`}>
+                  ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
+                  : 'bg-gray-50/80 border-gray-200/80'
+              }`}>
               <div className="flex items-center justify-between">
                 {pipelineProgress >= 50 ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -599,13 +598,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 ) : (
                   <Circle className="w-4 h-4 text-gray-300" />
                 )}
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                  pipelineProgress >= 50
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${pipelineProgress >= 50
                     ? 'bg-emerald-100 text-emerald-800'
                     : pipelineRunning && pipelineProgress >= 25 && pipelineProgress < 50
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-gray-100 text-gray-500'
-                }`}>
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-gray-100 text-gray-500'
+                  }`}>
                   {pipelineProgress >= 50 ? 'Selesai' : pipelineRunning && pipelineProgress >= 25 && pipelineProgress < 50 ? 'Memproses...' : 'Menunggu'}
                 </span>
               </div>
@@ -614,13 +612,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
             </div>
 
             {/* Tahap 3: Vektorisasi Embedding */}
-            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${
-              pipelineProgress >= 75
+            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${pipelineProgress >= 75
                 ? 'bg-emerald-50/50 border-emerald-200'
                 : pipelineRunning && pipelineProgress >= 50 && pipelineProgress < 75
-                ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
-                : 'bg-gray-50/80 border-gray-200/80'
-            }`}>
+                  ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
+                  : 'bg-gray-50/80 border-gray-200/80'
+              }`}>
               <div className="flex items-center justify-between">
                 {pipelineProgress >= 75 ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -629,28 +626,26 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 ) : (
                   <Circle className="w-4 h-4 text-gray-300" />
                 )}
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                  pipelineProgress >= 75
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${pipelineProgress >= 75
                     ? 'bg-emerald-100 text-emerald-800'
                     : pipelineRunning && pipelineProgress >= 50 && pipelineProgress < 75
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-gray-100 text-gray-500'
-                }`}>
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-gray-100 text-gray-500'
+                  }`}>
                   {pipelineProgress >= 75 ? 'Selesai' : pipelineRunning && pipelineProgress >= 50 && pipelineProgress < 75 ? 'Memproses...' : 'Menunggu'}
                 </span>
               </div>
               <div className="text-xs font-bold text-gray-900 pt-1">3. Vektorisasi Embedding</div>
-              <p className="text-[10px] text-gray-500 font-medium">768 Dimensi Semantik</p>
+              <p className="text-[10px] text-gray-500 font-medium">{storageStats.dimension || '-'} Dimensi Semantik</p>
             </div>
 
             {/* Tahap 4: Simpan ChromaDB */}
-            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${
-              pipelineProgress === 100
+            <div className={`p-3.5 rounded-xl border space-y-1 transition-all ${pipelineProgress === 100
                 ? 'bg-emerald-50 border-emerald-300'
                 : pipelineRunning && pipelineProgress >= 75 && pipelineProgress < 100
-                ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
-                : 'bg-gray-50/80 border-gray-200/80'
-            }`}>
+                  ? 'bg-white border-emerald-400 ring-2 ring-emerald-100'
+                  : 'bg-gray-50/80 border-gray-200/80'
+              }`}>
               <div className="flex items-center justify-between">
                 {pipelineProgress === 100 ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -659,13 +654,12 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 ) : (
                   <Database className="w-4 h-4 text-gray-400" />
                 )}
-                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                  pipelineProgress === 100
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${pipelineProgress === 100
                     ? 'bg-emerald-600 text-white'
                     : pipelineRunning && pipelineProgress >= 75 && pipelineProgress < 100
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-gray-100 text-gray-500'
-                }`}>
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-gray-100 text-gray-500'
+                  }`}>
                   {pipelineProgress === 100 ? 'Siap Kueri' : pipelineRunning && pipelineProgress >= 75 && pipelineProgress < 100 ? 'Menyimpan...' : 'Menunggu'}
                 </span>
               </div>
@@ -687,8 +681,8 @@ export default function AdminIngestionPage({ onBackToResearch }) {
                 {pipelineRunning
                   ? 'Sedang Memproses Ingesti...'
                   : selectedFile
-                  ? `Mulai Ingesti & Vektorisasi (${ticker || 'Berkas'})`
-                  : 'Pilih Berkas Terlebih Dahulu'}
+                    ? `Mulai Ingesti & Vektorisasi (${ticker || 'Berkas'})`
+                    : 'Pilih Berkas Terlebih Dahulu'}
               </span>
             </button>
           </div>

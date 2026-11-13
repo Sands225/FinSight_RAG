@@ -3,11 +3,15 @@ import re
 import json
 import chromadb
 from chromadb.utils import embedding_functions
+from dotenv import load_dotenv
+
+load_dotenv()
 
 JSON_DATA_PATH = os.path.join("data", "processed", "financial_rag_data.json")
 CHROMA_DB_DIR = os.path.join("vectorstore")
 COLLECTION_NAME = "idx_financial_statements"
-EMBEDDING_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL")
+EMBEDDING_DIMENSION = int(os.getenv("EMBEDDING_DIMENSION", "0"))
 
 # Daftar kode sheet Laporan Keuangan Utama (Primary Financial Statements)
 PRIMARY_STATEMENT_CODES = {"4220000", "4312000", "4322000", "4410000", "4410000PY", "4510000", "4520000"}
@@ -101,29 +105,44 @@ def get_chroma_collection(collection_name: str = COLLECTION_NAME, with_embedding
             return client.get_or_create_collection(name=collection_name, embedding_function=emb_fn)
 
 def get_available_entities(collection_name: str = COLLECTION_NAME) -> dict:
-    """Mengambil daftar emiten (ticker) dan periode yang saat ini tersimpan di ChromaDB tanpa memuat model PyTorch."""
+    """Mengambil daftar emiten (ticker) dan periode yang saat ini tersimpan di ChromaDB atau JSON tanpa memuat model PyTorch."""
+    summary = {}
     try:
         collection = get_chroma_collection(collection_name, with_embeddings=False)
-        if collection.count() == 0:
-            return {}
-        data = collection.get(include=["metadatas"])
-        metadatas = data.get("metadatas", [])
-        
-        summary = {}
-        for meta in metadatas:
-            ticker = meta.get("ticker", "UNKNOWN").upper()
-            period = meta.get("period", "UNKNOWN")
-            if ticker not in summary:
-                summary[ticker] = set()
-            summary[ticker].add(period)
-            
-        return {k: sorted(list(v)) for k, v in summary.items()}
+        if collection and collection.count() > 0:
+            data = collection.get(include=["metadatas"])
+            metadatas = data.get("metadatas", [])
+            for meta in metadatas:
+                ticker = meta.get("ticker", "UNKNOWN").upper()
+                period = meta.get("period", "UNKNOWN")
+                if ticker not in summary:
+                    summary[ticker] = set()
+                summary[ticker].add(period)
     except Exception:
-        return {}
+        pass
+
+    # Jika ChromaDB kosong, baca metadata dari file JSON hasil ekstraksi jika ada
+    if not summary and os.path.exists(JSON_DATA_PATH):
+        try:
+            with open(JSON_DATA_PATH, "r", encoding="utf-8") as f:
+                items = json.load(f)
+            for item in items:
+                meta = item.get("metadata", {})
+                ticker = meta.get("ticker", "UNKNOWN").upper()
+                period = meta.get("period", "UNKNOWN")
+                if ticker and ticker != "UNKNOWN":
+                    if ticker not in summary:
+                        summary[ticker] = set()
+                    if period and period != "UNKNOWN":
+                        summary[ticker].add(period)
+        except Exception:
+            pass
+
+    return {k: sorted(list(v)) for k, v in summary.items()}
 
 def get_filter_options(collection_name: str = COLLECTION_NAME) -> dict:
     """
-    Mengembalikan opsi unik Bank, Tahun, dan Kuartal yang tersedia untuk dropdown UI.
+    Mengembalikan opsi unik Bank, Tahun, dan Kuartal yang tersedia secara dinamis dari database.
     """
     available = get_available_entities(collection_name)
     banks = sorted(list(available.keys()))
@@ -147,12 +166,10 @@ def get_filter_options(collection_name: str = COLLECTION_NAME) -> dict:
             
     standard_quarters = ["Q1", "Q2", "Q3", "Tahunan"]
     quarters = [q for q in standard_quarters if q in quarters_found]
-    if not quarters:
-        quarters = standard_quarters
         
     return {
-        "banks": banks if banks else ["BBCA", "BBNI"],
-        "years": years if years else ["2026", "2025"],
+        "banks": banks,
+        "years": years,
         "quarters": quarters
     }
 

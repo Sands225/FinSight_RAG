@@ -13,7 +13,7 @@ load_dotenv()
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
-DEFAULT_MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+DEFAULT_MODEL_NAME = os.getenv("GEMINI_MODEL")
 
 SYSTEM_PROMPT = """Anda adalah FinSight, asisten analis keuangan dan akuntansi cerdas khusus laporan keuangan emiten Bursa Efek Indonesia (BEI/IDX).
 
@@ -119,6 +119,8 @@ def answer_query(
 Berikan jawaban analisis keuangan yang terstruktur, akurat, dan gunakan sitasi nomor dokumen inline seperti [1], [2] pada setiap data atau angka:"""
 
     chosen_model = model or DEFAULT_MODEL_NAME
+    if not chosen_model:
+        return "[ERROR]: GEMINI_MODEL belum dikonfigurasi di file .env.", retrieved_docs
 
     try:
         response = client.models.generate_content(
@@ -131,21 +133,7 @@ Berikan jawaban analisis keuangan yang terstruktur, akurat, dan gunakan sitasi n
         )
         return response.text, retrieved_docs
     except Exception as e:
-        # Fallback coba ke model standar flash jika model tertentu tidak tersedia
-        if "not found" in str(e).lower() or "404" in str(e):
-            try:
-                response = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_PROMPT,
-                        temperature=0.0,
-                    )
-                )
-                return response.text, retrieved_docs
-            except Exception as e2:
-                return f"[ERROR GEMINI]: Gagal memanggil model ({e2}).", retrieved_docs
-        return f"[ERROR GEMINI]: Gagal menghubungi model ({e}).", retrieved_docs
+        return f"[ERROR GEMINI]: Gagal menghubungi model '{chosen_model}' ({e}). Pastikan nama model di .env valid.", retrieved_docs
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ export async function fetchHealth() {
     console.warn('[FinSight API] Backend offline atau gagal dihubungi:', error.message);
     return {
       status: 'offline',
-      database_docs_count: 751,
+      database_docs_count: 0,
       collection_name: 'idx_financial_statements'
     };
   }
@@ -46,17 +46,17 @@ export async function fetchStorageStats() {
     const res = await fetch(`${API_BASE_URL}/api/system/storage`);
     return await handleResponse(res);
   } catch (error) {
-    console.warn('[FinSight API] Gagal mengambil storage stats, menggunakan fallback:', error.message);
+    console.warn('[FinSight API] Gagal mengambil storage stats:', error.message);
     return {
       status: 'offline',
       collection_name: 'idx_financial_statements',
-      total_chunks: 751,
-      storage_used: '9.4 MB',
-      storage_capacity: '10 GB',
-      storage_percentage: 1,
-      embedding_model: 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',
-      dimension: 768,
-      last_updated: 'Sinkronisasi Otomatis'
+      total_chunks: 0,
+      storage_used: '0 MB',
+      storage_capacity: 'N/A',
+      storage_percentage: 0,
+      embedding_model: '-',
+      dimension: 0,
+      last_updated: '-'
     };
   }
 }
@@ -70,11 +70,11 @@ export async function fetchFilterOptions() {
     const json = await handleResponse(res);
     return json.data || json;
   } catch (error) {
-    console.warn('[FinSight API] Menggunakan filter fallback:', error.message);
+    console.warn('[FinSight API] Gagal mengambil opsi filter dari server:', error.message);
     return {
-      banks: ['BBCA', 'BBNI'],
-      years: ['2026', '2025'],
-      quarters: ['Q1', 'Q2', 'Q3', 'Tahunan']
+      banks: [],
+      years: [],
+      quarters: []
     };
   }
 }
@@ -184,7 +184,7 @@ export function parseAssistantResponse(rawAnswer, sources = []) {
         if (rowCells.length === 0) continue;
 
         // Jangan masukkan jika baris ini menduplikasi baris header di tengah tabel
-        const isDuplicateHeader = rowCells.length === headers.length && 
+        const isDuplicateHeader = rowCells.length === headers.length &&
           rowCells.every((c, cIdx) => c.toLowerCase() === headers[cIdx].toLowerCase());
         if (isDuplicateHeader) continue;
 

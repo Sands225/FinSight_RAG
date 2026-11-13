@@ -23,9 +23,10 @@ from retriever import (
     index_document_chunks, 
     COLLECTION_NAME,
     JSON_DATA_PATH,
-    EMBEDDING_MODEL_NAME
+    EMBEDDING_MODEL_NAME,
+    EMBEDDING_DIMENSION
 )
-from generator import answer_query
+from generator import answer_query, DEFAULT_MODEL_NAME
 from ingest import extract_xbrl_to_json, parse_filename_meta
 
 # --- 1. INISIALISASI FASTAPI APP ---
@@ -149,43 +150,66 @@ def health_check():
 
 @app.get("/api/system/storage", tags=["System"])
 def get_system_storage():
-    """Mengambil status metrik penyimpanan vektor ChromaDB dan kapasitas disk."""
+    """Mengambil status metrik penyimpanan vektor ChromaDB dan kapasitas disk secara dinamis."""
     try:
         collection = get_chroma_collection(with_embeddings=False)
         doc_count = collection.count() if collection else 0
     except Exception:
         doc_count = 0
     
-    # Hitung ukuran folder vectorstore dan data/processed
+    # Hitung ukuran riil dari folder vectorstore dan file JSON hasil ekstraksi
     vstore_path = os.path.join(BASE_DIR, "vectorstore")
-    json_path = os.path.join(BASE_DIR, "data", "processed", "financial_rag_data.json")
+    json_path = os.path.join(BASE_DIR, JSON_DATA_PATH)
     
     size_bytes = 0
     if os.path.exists(vstore_path):
-        for root, dirs, files in os.walk(vstore_path):
+        for root, _, files in os.walk(vstore_path):
             for file in files:
-                size_bytes += os.path.getsize(os.path.join(root, file))
-    elif os.path.exists(json_path):
-        size_bytes = os.path.getsize(json_path)
+                try:
+                    size_bytes += os.path.getsize(os.path.join(root, file))
+                except OSError:
+                    pass
+    if os.path.exists(json_path):
+        try:
+            size_bytes += os.path.getsize(json_path)
+        except OSError:
+            pass
 
-    # Estimasi kuota penyimpanan default 10 GB
-    capacity_bytes = 10 * 1024 * 1024 * 1024
-    used_mb = round(size_bytes / (1024 * 1024), 2)
-    used_gb = round(size_bytes / (1024 * 1024 * 1024), 3)
-    
-    storage_used_str = f"{used_mb} MB" if used_gb < 0.1 else f"{used_gb} GB"
-    storage_percentage = max(1, min(100, round((size_bytes / capacity_bytes) * 100, 1)))
+    # Ambil kapasitas disk riil tempat aplikasi berjalan
+    try:
+        disk_usage = shutil.disk_usage(BASE_DIR)
+        capacity_bytes = disk_usage.free + size_bytes
+    except Exception:
+        capacity_bytes = 0
+
+    if size_bytes < 1024 * 1024:
+        used_kb = round(size_bytes / 1024, 2)
+        storage_used_str = f"{used_kb} KB" if size_bytes > 0 else "0 MB"
+    else:
+        used_mb = round(size_bytes / (1024 * 1024), 2)
+        used_gb = round(size_bytes / (1024 * 1024 * 1024), 2)
+        storage_used_str = f"{used_mb} MB" if used_gb < 1.0 else f"{used_gb} GB"
+
+    if capacity_bytes > 0:
+        cap_gb = round(capacity_bytes / (1024 * 1024 * 1024), 1)
+        storage_capacity_str = f"{cap_gb} GB"
+        raw_pct = (size_bytes / capacity_bytes) * 100
+        storage_percentage = round(raw_pct, 2) if size_bytes > 0 else 0
+    else:
+        storage_capacity_str = "N/A"
+        storage_percentage = 0
 
     return {
         "status": "success",
         "collection_name": COLLECTION_NAME,
-        "total_chunks": doc_count if doc_count > 0 else 751,
-        "storage_used": storage_used_str if size_bytes > 0 else "9.4 MB",
-        "storage_capacity": "10 GB",
-        "storage_percentage": storage_percentage if size_bytes > 0 else 1,
+        "total_chunks": doc_count,
+        "storage_used": storage_used_str,
+        "storage_capacity": storage_capacity_str,
+        "storage_percentage": storage_percentage,
         "embedding_model": EMBEDDING_MODEL_NAME,
-        "dimension": 768,
-        "last_updated": datetime.now().strftime("%d %b %Y, %H:%M WIB")
+        "dimension": EMBEDDING_DIMENSION,
+        "llm_model": DEFAULT_MODEL_NAME,
+        "last_updated": datetime.now().strftime("%d %b %Y, %H:%M")
     }
 
 
@@ -411,12 +435,14 @@ def upload_document(file: UploadFile = File(..., description="File laporan keuan
 
 if __name__ == "__main__":
     import uvicorn
+    host = os.getenv("HOST", "0.0.0.0")
+    port = int(os.getenv("PORT", "8000"))
     print("\n" + "=" * 60)
     print("        MENJALANKAN FINSIGHT API GATEWAY (FASTAPI)")
     print("=" * 60)
-    print(" • Dokumentasi Interaktif (Swagger UI): http://localhost:8000/docs")
-    print(" • Health Check Endpoint              : http://localhost:8000/api/health")
-    print(" • Filters Endpoint                   : http://localhost:8000/api/filters")
+    print(f" • Dokumentasi Interaktif (Swagger UI): http://localhost:{port}/docs")
+    print(f" • Health Check Endpoint              : http://localhost:{port}/api/health")
+    print(f" • Filters Endpoint                   : http://localhost:{port}/api/filters")
     print("=" * 60 + "\n")
-    uvicorn.run("api:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("api:app", host=host, port=port, reload=True)
 
