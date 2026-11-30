@@ -350,7 +350,12 @@ def search_financial_docs(
     # Filter Kuartal (Mendukung string tunggal, comma-separated, atau list)
     if quarter:
         raw_q = quarter if isinstance(quarter, list) else str(quarter).split(",")
-        clean_quarters = [str(q).strip().upper() for q in raw_q if str(q).strip() and str(q).strip().lower() not in ["semua", "all", "none", ""]]
+        clean_quarters = []
+        for q in raw_q:
+            q_s = str(q).strip()
+            if q_s and q_s.lower() not in ["semua", "all", "none", ""]:
+                q_upper = q_s.upper()
+                clean_quarters.append("Tahunan" if q_upper == "TAHUNAN" else q_upper)
         if len(clean_quarters) == 1:
             where_conditions.append({"quarter": clean_quarters[0]})
         elif len(clean_quarters) > 1:

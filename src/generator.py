@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -14,6 +15,11 @@ load_dotenv()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 DEFAULT_MODEL_NAME = os.getenv("GEMINI_MODEL")
+FALLBACK_MODEL_NAMES = [
+    m.strip()
+    for m in os.getenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash,gemini-2.5-flash-lite").split(",")
+    if m.strip()
+]
 
 SYSTEM_PROMPT = """Anda adalah FinSight, asisten analis keuangan dan akuntansi cerdas khusus laporan keuangan emiten Bursa Efek Indonesia (BEI/IDX).
 
@@ -122,18 +128,36 @@ Berikan jawaban analisis keuangan yang terstruktur, akurat, dan gunakan sitasi n
     if not chosen_model:
         return "[ERROR]: GEMINI_MODEL belum dikonfigurasi di file .env.", retrieved_docs
 
-    try:
-        response = client.models.generate_content(
-            model=chosen_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                temperature=0.0,
-            )
-        )
-        return response.text, retrieved_docs
-    except Exception as e:
-        return f"[ERROR GEMINI]: Gagal menghubungi model '{chosen_model}' ({e}). Pastikan nama model di .env valid.", retrieved_docs
+    # Susun daftar model: model utama diikuti fallback model (tanpa duplikasi)
+    candidate_models = [chosen_model] + [m for m in FALLBACK_MODEL_NAMES if m != chosen_model]
+    last_error = None
+
+    for model_name in candidate_models:
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_PROMPT,
+                        temperature=0.0,
+                    )
+                )
+                return response.text, retrieved_docs
+            except Exception as e:
+                last_error = e
+                err_str = str(e)
+                is_transient = any(k in err_str for k in ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE")) or "quota" in err_str.lower()
+                if is_transient and attempt < max_retries - 1:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                if is_transient:
+                    # Lanjut ke fallback model berikutnya
+                    break
+                return f"[ERROR GEMINI]: Gagal menghubungi model '{model_name}' ({e}). Pastikan nama model di .env valid.", retrieved_docs
+
+    return f"[ERROR GEMINI]: Semua model ({', '.join(candidate_models)}) gagal merespons ({last_error}).", retrieved_docs
 
 
 if __name__ == "__main__":
