@@ -3,10 +3,11 @@ import sys
 import glob
 import shutil
 import json
+import secrets
 from datetime import datetime
 from typing import List, Optional, Union, Dict, Any
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, status
+from fastapi import FastAPI, UploadFile, File, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -57,6 +58,7 @@ class ChatRequest(BaseModel):
     year: Optional[Union[str, List[str]]] = Field(None, description="Tahun laporan (misal: 2026, 2025), atau list")
     quarter: Optional[Union[str, List[str]]] = Field(None, description="Kuartal laporan (misal: Q1, Q2, Tahunan), atau list")
     top_k: int = Field(3, ge=1, le=10, description="Jumlah referensi dokumen konteks yang diambil")
+    history: Optional[List[Dict[str, Any]]] = Field(None, description="Riwayat percakapan singkat untuk multi-turn chat")
 
     class Config:
         json_schema_extra = {
@@ -124,6 +126,24 @@ class HealthResponse(BaseModel):
     collection_name: str
     database_docs_count: int
     timestamp: str
+
+class AdminLoginRequest(BaseModel):
+    username: str = Field(..., description="Username admin")
+    password: str = Field(..., description="Password admin")
+
+
+# --- 3B. AUTENTIKASI ADMIN (HARDCODED + OVERRIDE .ENV) ---
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "finsight2026")
+_ACTIVE_ADMIN_TOKENS: set[str] = set()
+
+def require_admin_token(x_admin_token: Optional[str]) -> str:
+    if not x_admin_token or x_admin_token not in _ACTIVE_ADMIN_TOKENS:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Akses ditolak. Silakan login sebagai Admin terlebih dahulu."
+        )
+    return x_admin_token
 
 
 # --- 4. ENDPOINTS ---
@@ -258,7 +278,8 @@ def chat_query(request: ChatRequest):
             ticker=clean_ticker,
             year=clean_year,
             quarter=clean_quarter,
-            top_k=request.top_k
+            top_k=request.top_k,
+            history=request.history
         )
 
         formatted_sources = []
@@ -334,12 +355,43 @@ def list_documents():
     }
 
 
+@app.post("/api/admin/login", tags=["Admin Auth"])
+def admin_login(request: AdminLoginRequest):
+    """Memverifikasi kredensial Admin dan menerbitkan token sesi sementara."""
+    valid_user = secrets.compare_digest(request.username.strip(), ADMIN_USERNAME)
+    valid_pass = secrets.compare_digest(request.password, ADMIN_PASSWORD)
+    if not (valid_user and valid_pass):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Username atau password admin tidak valid."
+        )
+    token = secrets.token_hex(24)
+    _ACTIVE_ADMIN_TOKENS.add(token)
+    return {
+        "status": "success",
+        "token": token,
+        "username": ADMIN_USERNAME
+    }
+
+
+@app.post("/api/admin/logout", tags=["Admin Auth"])
+def admin_logout(x_admin_token: Optional[str] = Header(None, alias="X-Admin-Token")):
+    """Mencabut token sesi Admin aktif."""
+    if x_admin_token:
+        _ACTIVE_ADMIN_TOKENS.discard(x_admin_token)
+    return {"status": "success", "message": "Sesi admin berakhir."}
+
+
 @app.post("/api/documents/upload", response_model=UploadResponse, tags=["Document Management"])
-def upload_document(file: UploadFile = File(..., description="File laporan keuangan (.xlsx)")):
+def upload_document(
+    file: UploadFile = File(..., description="File laporan keuangan (.xlsx)"),
+    x_admin_token: Optional[str] = Header(None, alias="X-Admin-Token")
+):
     """
-    Mengunggah file laporan keuangan Excel baru. 
+    Mengunggah file laporan keuangan Excel baru (khusus Admin terautentikasi). 
     Sistem akan otomatis mengekstrak tabel & narasi, lalu langsung mengindeksnya ke ChromaDB.
     """
+    require_admin_token(x_admin_token)
     # 1. Validasi ekstensi file
     if not file.filename.lower().endswith((".xlsx", ".xls", ".csv")):
         raise HTTPException(

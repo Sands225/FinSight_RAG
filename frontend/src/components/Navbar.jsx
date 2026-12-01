@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { ShieldCheck, LogOut, Sparkles, Download } from 'lucide-react';
 
-export default function Navbar({ isAdminMode, setIsAdminMode, isChatActive, onExport }) {
+export default function Navbar({
+  isAdminMode,
+  setIsAdminMode,
+  isAdminAuthenticated,
+  onRequestAdminMode,
+  onAdminLogout,
+  isChatActive,
+  onExport
+}) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   return (
@@ -64,8 +72,12 @@ export default function Navbar({ isAdminMode, setIsAdminMode, isChatActive, onEx
                 ) : (
                   <button
                     onClick={() => {
-                      setIsAdminMode(true);
                       setProfileMenuOpen(false);
+                      if (onRequestAdminMode) {
+                        onRequestAdminMode();
+                      } else {
+                        setIsAdminMode(true);
+                      }
                     }}
                     className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer"
                   >
@@ -74,16 +86,18 @@ export default function Navbar({ isAdminMode, setIsAdminMode, isChatActive, onEx
                   </button>
                 )}
 
-                <button
-                  onClick={() => {
-                    alert('Sesi riset aktif.');
-                    setProfileMenuOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-gray-500 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4 text-gray-400" />
-                  <span>Keluarkan Sesi</span>
-                </button>
+                {isAdminAuthenticated && (
+                  <button
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      if (onAdminLogout) onAdminLogout();
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs flex items-center gap-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer font-medium"
+                  >
+                    <LogOut className="w-4 h-4 text-red-500" />
+                    <span>Keluar dari Admin</span>
+                  </button>
+                )}
               </div>
             </div>
           )}

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
+import AdminLoginModal from './components/AdminLoginModal';
 import ResearchWorkspacePage from './pages/ResearchWorkspacePage';
 import AdminIngestionPage from './pages/AdminIngestionPage';
-import { sendChatMessage, parseAssistantResponse } from './services/api';
+import { sendChatMessage, parseAssistantResponse, logoutAdmin } from './services/api';
 
 const STORAGE_KEY = 'finsight_chat_sessions';
+const ADMIN_TOKEN_KEY = 'finsight_admin_token';
 
 function loadSavedSessions() {
   try {
@@ -22,6 +24,14 @@ function loadSavedSessions() {
 
 export default function App() {
   const [isAdminMode, setIsAdminMode] = useState(false);
+  const [adminToken, setAdminToken] = useState(() => {
+    try {
+      return sessionStorage.getItem(ADMIN_TOKEN_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [showAdminLogin, setShowAdminLogin] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sessions, setSessions] = useState(loadSavedSessions);
   const [activeSessionId, setActiveSessionId] = useState(() => {
@@ -211,12 +221,22 @@ export default function App() {
     setIsQueryLoading(true);
 
     try {
+      // Kirim sliding window 4 pesan terakhir (hemat token) untuk multi-turn chat
+      const compactHistory = (activeSession.messages || [])
+        .filter((m) => !m.isPending)
+        .slice(-4)
+        .map((m) => ({
+          role: m.role,
+          content: (m.role === 'user' ? m.content : (m.paragraphs || []).join(' ')).slice(0, 350)
+        }));
+
       const res = await sendChatMessage({
         question: userText,
         ticker: activeSession.selectedBanks || ['BBCA'],
         year: activeSession.selectedYears || ['2026'],
         quarter: activeSession.selectedQuarters || ['Q1'],
-        top_k: 3
+        top_k: 3,
+        history: compactHistory
       });
 
       const parsed = parseAssistantResponse(res.answer, res.sources);
@@ -267,6 +287,47 @@ export default function App() {
     }
   };
 
+  const handleRequestAdminMode = () => {
+    if (adminToken) {
+      setIsAdminMode(true);
+    } else {
+      setShowAdminLogin(true);
+    }
+  };
+
+  const handleAdminLoginSuccess = (token) => {
+    try {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    } catch {
+      // ignore storage error
+    }
+    setAdminToken(token);
+    setShowAdminLogin(false);
+    setIsAdminMode(true);
+  };
+
+  const handleAdminLogout = async () => {
+    await logoutAdmin(adminToken);
+    try {
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // ignore storage error
+    }
+    setAdminToken('');
+    setIsAdminMode(false);
+  };
+
+  const handleAdminAuthExpired = () => {
+    try {
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // ignore storage error
+    }
+    setAdminToken('');
+    setIsAdminMode(false);
+    setShowAdminLogin(true);
+  };
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#F8F9FA] text-[#111827]">
       {/* Sidebar Sisi Kiri: Memotong Headbar (Full Height 100vh) */}
@@ -290,14 +351,21 @@ export default function App() {
         <Navbar
           isAdminMode={isAdminMode}
           setIsAdminMode={setIsAdminMode}
+          isAdminAuthenticated={Boolean(adminToken)}
+          onRequestAdminMode={handleRequestAdminMode}
+          onAdminLogout={handleAdminLogout}
           isChatActive={isChatActive}
           onExport={handleExport}
         />
 
         {/* Konten Halaman */}
         <div className="flex-1 overflow-hidden flex flex-col">
-          {isAdminMode ? (
-            <AdminIngestionPage onBackToResearch={() => setIsAdminMode(false)} />
+          {isAdminMode && adminToken ? (
+            <AdminIngestionPage
+              adminToken={adminToken}
+              onBackToResearch={() => setIsAdminMode(false)}
+              onAuthExpired={handleAdminAuthExpired}
+            />
           ) : (
             <ResearchWorkspacePage
               sessions={sessions}
@@ -311,6 +379,12 @@ export default function App() {
           )}
         </div>
       </div>
+
+      <AdminLoginModal
+        isOpen={showAdminLogin}
+        onClose={() => setShowAdminLogin(false)}
+        onSuccess={handleAdminLoginSuccess}
+      />
     </div>
   );
 }

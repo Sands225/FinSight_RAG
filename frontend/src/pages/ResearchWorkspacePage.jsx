@@ -148,7 +148,7 @@ function FinancialTable({ data }) {
   const isWideTable = data.headers.length > 5;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white my-3 shadow-2xs">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white my-3 shadow-2xs isolate">
       {data.title && (
         <div className="px-4 py-2.5 bg-slate-100/90 border-b border-slate-200 text-xs font-bold text-slate-800 flex items-center justify-between gap-2">
           <span className="truncate">{data.title}</span>
@@ -166,11 +166,10 @@ function FinancialTable({ data }) {
               {data.headers.map((h, i) => (
                 <th
                   key={i}
-                  className={`px-3.5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-slate-300 ${
-                    i === 0
-                      ? 'sticky left-0 z-30 bg-slate-100 text-left text-slate-900 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.12)] min-w-[200px] sm:min-w-[240px]'
-                      : 'text-right min-w-[120px] whitespace-nowrap bg-slate-100 text-slate-800'
-                  }`}
+                  className={`px-3.5 py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-slate-300 ${i === 0
+                    ? 'sticky left-0 z-30 bg-slate-100 text-left text-slate-900 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.12)] min-w-[200px] sm:min-w-[240px]'
+                    : 'text-right min-w-[120px] whitespace-nowrap bg-slate-100 text-slate-800'
+                    }`}
                 >
                   {h}
                 </th>
@@ -210,11 +209,10 @@ function FinancialTable({ data }) {
                     return (
                       <td
                         key={cIdx}
-                        className={`px-3.5 py-2.5 text-xs text-gray-800 border-b border-gray-100 ${
-                          cIdx === 0
-                            ? 'sticky left-0 z-20 bg-white group-hover:bg-[#f0fdf4] text-left font-medium text-gray-900 border-r border-gray-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[200px] sm:min-w-[240px] transition-colors'
-                            : 'text-right font-normal min-w-[120px] whitespace-nowrap tabular-nums text-gray-900'
-                        }`}
+                        className={`px-3.5 py-2.5 text-xs text-gray-800 border-b border-gray-100 ${cIdx === 0
+                          ? 'sticky left-0 z-20 bg-white group-hover:bg-[#f0fdf4] text-left font-medium text-gray-900 border-r border-gray-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] min-w-[200px] sm:min-w-[240px] transition-colors'
+                          : 'text-right font-normal min-w-[120px] whitespace-nowrap tabular-nums text-gray-900'
+                          }`}
                       >
                         {renderInlineSpans(cleanCell)}
                       </td>
@@ -411,11 +409,10 @@ function MultiSelectPill({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-all ${
-                          isChecked
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : 'border-gray-300 bg-white'
-                        }`}
+                        className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-all ${isChecked
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-gray-300 bg-white'
+                          }`}
                       >
                         {isChecked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                       </div>
@@ -665,11 +662,10 @@ export default function ResearchWorkspacePage({
                   type="button"
                   onClick={handleNewChatSubmit}
                   disabled={!newPromptText.trim() || isLoading}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-all ${
-                    newPromptText.trim() && !isLoading
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95'
-                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                  }`}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-all ${newPromptText.trim() && !isLoading
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95'
+                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
                   title={isLoading ? 'Sedang Menganalisis...' : 'Kirim Pertanyaan Analisis'}
                 >
                   <ArrowUp className={`w-4 h-4 ${isLoading ? 'animate-bounce' : ''}`} />
@@ -717,114 +713,120 @@ export default function ResearchWorkspacePage({
         /* ========================================================= */
         /* KONDISI 2: CONVERSATION THREAD VIEW                       */
         /* ========================================================= */
-        <main ref={mainScrollRef} className="flex-1 overflow-y-auto px-6 md:px-10 lg:px-14 pt-8 md:pt-10 pb-8">
-          <div className="max-w-4xl mx-auto space-y-6 pb-6">
-            {/* Daftar Pesan Percakapan */}
-            {activeSession?.messages?.map((msg, index) => {
-              if (msg.role === 'user') {
-                return (
-                  <div
-                    key={msg.id || index}
-                    className="bg-emerald-50/60 border border-emerald-300 rounded-2xl p-4 md:p-5 shadow-2xs"
-                  >
-                    <p className="text-sm md:text-base font-medium text-gray-900 leading-snug">
-                      {msg.content}
-                    </p>
-                  </div>
-                );
-              }
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <main ref={mainScrollRef} className="flex-1 overflow-y-auto px-6 md:px-10 lg:px-14 pt-8 md:pt-10 pb-6">
+            <div className="max-w-4xl mx-auto space-y-6">
+              {/* Daftar Pesan Percakapan */}
+              {activeSession?.messages?.map((msg, index) => {
+                if (msg.role === 'user') {
+                  return (
+                    <div
+                      key={msg.id || index}
+                      className="bg-emerald-50/60 border border-emerald-300 rounded-2xl p-4 md:p-5 shadow-2xs"
+                    >
+                      <p className="text-sm md:text-base font-medium text-gray-900 leading-snug">
+                        {msg.content}
+                      </p>
+                    </div>
+                  );
+                }
 
-              // State Loading / Sedang Menganalisis
-              if (msg.isPending) {
+                // State Loading / Sedang Menganalisis
+                if (msg.isPending) {
+                  return (
+                    <article
+                      key={msg.id || index}
+                      className="bg-white rounded-2xl border border-gray-200/90 p-6 md:p-8 shadow-xs space-y-4 animate-pulse"
+                    >
+                      <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                          ANALISIS FINSIGHT AI (SEDANG MEMPROSES...)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-emerald-900 font-medium py-2">
+                        <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+                        <span>Menganalisis lembar laporan keuangan BEI & mengaitkan sitasi bukti akun...</span>
+                      </div>
+                    </article>
+                  );
+                }
+
+                // Respons AI - Fokus Murni pada Paragraf & Tabel Finansial
+                const paragraphs = msg.paragraphs || (msg.content ? [msg.content] : []);
+
                 return (
                   <article
                     key={msg.id || index}
-                    className="bg-white rounded-2xl border border-gray-200/90 p-6 md:p-8 shadow-xs space-y-4 animate-pulse"
+                    className="bg-white rounded-2xl border border-gray-200/90 p-6 md:p-8 shadow-xs space-y-5"
                   >
+                    {/* Header AI */}
                     <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                       <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                        ANALISIS FINSIGHT AI (SEDANG MEMPROSES...)
+                        ANALISIS FINSIGHT AI
                       </span>
                     </div>
-                    <div className="flex items-center gap-3 text-xs text-emerald-900 font-medium py-2">
-                      <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
-                      <span>Menganalisis lembar laporan keuangan BEI & mengaitkan sitasi bukti akun...</span>
+
+                    {/* Konten Paragraf Naratif yang Mengalir dengan Sitasi */}
+                    <div className="space-y-3.5 text-gray-800">
+                      {paragraphs.map((paraText, pIdx) => (
+                        <FormattedParagraph
+                          key={pIdx}
+                          text={paraText}
+                        />
+                      ))}
                     </div>
+
+                    {/* Komponen Tabel Finansial Terstruktur (jika ada data tabel) */}
+                    {
+                      msg.table && (
+                        <FinancialTable data={msg.table} />
+                      )
+                    }
+
+                    {/* Sumber & Sitasi Sheet Laporan Keuangan BEI ([1], [2]) */}
+                    {msg.citations && msg.citations.length > 0 && (
+                      <SheetReferencesIEEE
+                        citations={msg.citations}
+                      />
+                    )}
+
+                    {/* Pertanyaan Lanjutan yang Disarankan */}
+                    {msg.followUpQuestions && msg.followUpQuestions.length > 0 && (
+                      <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 space-y-2.5 mt-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-800">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Pertanyaan Lanjutan yang Disarankan:</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {msg.followUpQuestions.map((q, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => onSendMessage(q)}
+                              className="bg-white border border-gray-200 hover:border-emerald-300 text-gray-800 hover:bg-emerald-50/50 px-3 py-1.5 rounded-xl text-xs font-medium shadow-2xs transition-colors flex items-center gap-1.5 group cursor-pointer text-left"
+                            >
+                              <span>{q}</span>
+                              <ArrowRight className="w-3 h-3 text-gray-400 group-hover:translate-x-0.5 transition-transform" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </article>
                 );
-              }
+              })}
 
-              // Respons AI - Fokus Murni pada Paragraf & Tabel Finansial
-              const paragraphs = msg.paragraphs || (msg.content ? [msg.content] : []);
+              {/* Titik Jangkar Auto-Scroll ke Pesan Terbawah */}
+              <div ref={messagesEndRef} className="h-1" />
+            </div>
+          </main>
 
-              return (
-                <article
-                  key={msg.id || index}
-                  className="bg-white rounded-2xl border border-gray-200/90 p-6 md:p-8 shadow-xs space-y-5"
-                >
-                  {/* Header AI */}
-                  <div className="flex items-center gap-2 border-b border-gray-100 pb-3">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                      ANALISIS FINSIGHT AI
-                    </span>
-                  </div>
-
-                  {/* Konten Paragraf Naratif yang Mengalir dengan Sitasi */}
-                  <div className="space-y-3.5 text-gray-800">
-                    {paragraphs.map((paraText, pIdx) => (
-                      <FormattedParagraph
-                        key={pIdx}
-                        text={paraText}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Komponen Tabel Finansial Terstruktur (jika ada data tabel) */}
-                  {msg.table && (
-                    <FinancialTable data={msg.table} />
-                  )}
-
-                  {/* Sumber & Sitasi Sheet Laporan Keuangan BEI ([1], [2]) */}
-                  {msg.citations && msg.citations.length > 0 && (
-                    <SheetReferencesIEEE
-                      citations={msg.citations}
-                    />
-                  )}
-
-                  {/* Pertanyaan Lanjutan yang Disarankan */}
-                  {msg.followUpQuestions && msg.followUpQuestions.length > 0 && (
-                    <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 space-y-2.5 mt-2">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-800">
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Pertanyaan Lanjutan yang Disarankan:</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {msg.followUpQuestions.map((q, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => onSendMessage(q)}
-                            className="bg-white border border-gray-200 hover:border-emerald-300 text-gray-800 hover:bg-emerald-50/50 px-3 py-1.5 rounded-xl text-xs font-medium shadow-2xs transition-colors flex items-center gap-1.5 group cursor-pointer text-left"
-                          >
-                            <span>{q}</span>
-                            <ArrowRight className="w-3 h-3 text-gray-400 group-hover:translate-x-0.5 transition-transform" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-
-            {/* Titik Jangkar Auto-Scroll ke Pesan Terbawah */}
-            <div ref={messagesEndRef} className="h-1" />
-
-            {/* Sticky Bottom Copilot Input yang Ramping & Hemat Ruang */}
-            <div className="sticky bottom-4 z-20">
-              <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-200/90 shadow-xl p-3 transition-all focus-within:ring-2 focus-within:ring-emerald-500/30 focus-within:border-emerald-500">
+          {/* Bottom Copilot Input (Terpisah dari area scroll agar tidak tertimpa tabel) */}
+          <div className="shrink-0 px-6 md:px-10 lg:px-14 pb-4 pt-2 bg-[#F8F9FA] z-30">
+            <div className="max-w-4xl mx-auto">
+              <div className="bg-white rounded-2xl border border-gray-200/90 shadow-xl p-3 transition-all focus-within:ring-2 focus-within:ring-emerald-500/30 focus-within:border-emerald-500">
                 {/* Kolom Textarea Pertanyaan */}
                 <div className="mb-2">
                   <textarea
@@ -882,11 +884,10 @@ export default function ResearchWorkspacePage({
                     type="button"
                     onClick={handleSendThreadMessage}
                     disabled={!threadInput.trim() || isLoading}
-                    className={`px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold transition-all ${
-                      threadInput.trim() && !isLoading
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95 shadow-xs'
-                        : 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                    }`}
+                    className={`px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold transition-all ${threadInput.trim() && !isLoading
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer active:scale-95 shadow-xs'
+                      : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      }`}
                   >
                     <span>{isLoading ? 'Memproses...' : 'Kirim'}</span>
                     <CornerDownLeft className="w-3.5 h-3.5" />
@@ -895,7 +896,7 @@ export default function ResearchWorkspacePage({
               </div>
             </div>
           </div>
-        </main>
+        </div>
       )}
     </div>
   );

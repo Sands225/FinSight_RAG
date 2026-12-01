@@ -7,7 +7,9 @@ from google.genai import types
 
 # Pastikan import retriever dapat berjalan baik dari folder root maupun src
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from retriever import search_financial_docs
+from retriever import search_financial_docs, search_with_query_planner
+from query_planner import rewrite_followup_query
+from tools import FINANCIAL_TOOLS, needs_financial_calculator
 
 # Muat environment variable dari .env
 load_dotenv()
@@ -60,6 +62,26 @@ def format_retrieved_context(retrieved_docs: list) -> str:
         context_blocks.append(block)
     return "\n".join(context_blocks)
 
+def format_chat_history(history: list, max_messages: int = 4, max_chars_per_msg: int = 350) -> str:
+    """Memformat sliding window riwayat percakapan secara hemat token."""
+    if not history:
+        return ""
+    recent = [
+        m for m in history
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant") and str(m.get("content", "")).strip()
+    ][-max_messages:]
+    if not recent:
+        return ""
+    lines = []
+    for m in recent:
+        label = "Analis" if m["role"] == "user" else "FinSight"
+        text = str(m["content"]).strip().replace("\n", " ")
+        if len(text) > max_chars_per_msg:
+            text = text[:max_chars_per_msg] + "..."
+        lines.append(f"- {label}: {text}")
+    return "\n".join(lines)
+
+
 def answer_query(
     query: str, 
     ticker: str = None, 
@@ -67,22 +89,29 @@ def answer_query(
     quarter: str = None, 
     top_k: int = 3, 
     retrieved_docs: list = None,
-    model: str = None
+    model: str = None,
+    history: list = None,
+    enable_tools: bool = True,
 ) -> tuple[str, list]:
     """
-    Mengambil konteks dari ChromaDB dengan filter dinamis dan menghasilkan jawaban menggunakan Gemini.
+    Mengambil konteks dari ChromaDB dengan filter dinamis (Self-Querying + Decomposition)
+    dan menghasilkan jawaban menggunakan Gemini dengan dukungan Multi-Turn Memory
+    serta Agentic Financial Calculator Tools (Smart Gating).
     Mengembalikan tuple: (jawaban_teks, daftar_dokumen_sumber).
     """
     if not client:
         return "[ERROR]: GEMINI_API_KEY belum dikonfigurasi di file .env.", []
-        
-    # Ambil dokumen jika belum disediakan
+
+    # Tulis ulang pertanyaan lanjutan secara lokal (0 token LLM ekstra) bila ada riwayat
+    retrieval_query = rewrite_followup_query(query, history)
+
+    # Ambil dokumen jika belum disediakan (gunakan Self-Querying + Query Decomposition)
     if retrieved_docs is None:
-        retrieved_docs = search_financial_docs(
-            query=query, 
-            ticker=ticker, 
-            year=year, 
-            quarter=quarter, 
+        retrieved_docs, _ = search_with_query_planner(
+            query=retrieval_query,
+            ticker=ticker,
+            year=year,
+            quarter=quarter,
             top_k=top_k
         )
         
@@ -115,8 +144,13 @@ def answer_query(
         )
         
     formatted_context = format_retrieved_context(retrieved_docs)
+    formatted_history = format_chat_history(history)
+    history_section = (
+        f"[RIWAYAT PERCAKAPAN SINGKAT]\n{formatted_history}\n\n"
+        if formatted_history else ""
+    )
     
-    prompt = f"""[KONTEKS LAPORAN KEUANGAN]
+    prompt = f"""{history_section}[KONTEKS LAPORAN KEUANGAN]
 {formatted_context}
 
 [PERTANYAAN PENGGUNA]
@@ -128,6 +162,9 @@ Berikan jawaban analisis keuangan yang terstruktur, akurat, dan gunakan sitasi n
     if not chosen_model:
         return "[ERROR]: GEMINI_MODEL belum dikonfigurasi di file .env.", retrieved_docs
 
+    # Smart Gating: aktifkan Agentic Python Calculator hanya jika ada indikasi perhitungan/rasio
+    use_tools = bool(enable_tools and needs_financial_calculator(query))
+
     # Susun daftar model: model utama diikuti fallback model (tanpa duplikasi)
     candidate_models = [chosen_model] + [m for m in FALLBACK_MODEL_NAMES if m != chosen_model]
     last_error = None
@@ -136,18 +173,26 @@ Berikan jawaban analisis keuangan yang terstruktur, akurat, dan gunakan sitasi n
         max_retries = 2
         for attempt in range(max_retries):
             try:
+                config_kwargs = {
+                    "system_instruction": SYSTEM_PROMPT,
+                    "temperature": 0.0,
+                }
+                if use_tools:
+                    config_kwargs["tools"] = FINANCIAL_TOOLS
+
                 response = client.models.generate_content(
                     model=model_name,
                     contents=prompt,
-                    config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_PROMPT,
-                        temperature=0.0,
-                    )
+                    config=types.GenerateContentConfig(**config_kwargs)
                 )
                 return response.text, retrieved_docs
             except Exception as e:
                 last_error = e
                 err_str = str(e)
+                # Jika tool calling ditolak oleh model tertentu, coba ulang tanpa tools
+                if use_tools and ("tool" in err_str.lower() or "function" in err_str.lower()):
+                    use_tools = False
+                    continue
                 is_transient = any(k in err_str for k in ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE")) or "quota" in err_str.lower()
                 if is_transient and attempt < max_retries - 1:
                     time.sleep(3 * (attempt + 1))

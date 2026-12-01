@@ -38,7 +38,7 @@ const IDX_TICKER_SUGGESTIONS = [
 
 const COMPREHENSIVE_YEARS = ['2027', '2026', '2025', '2024', '2023', '2022', '2021', '2020'];
 
-export default function AdminIngestionPage({ onBackToResearch }) {
+export default function AdminIngestionPage({ adminToken, onBackToResearch, onAuthExpired }) {
   const fileInputRef = useRef(null);
 
   // State Dokumen Riil dari Server
@@ -195,7 +195,7 @@ export default function AdminIngestionPage({ onBackToResearch }) {
       const t1 = setTimeout(() => setPipelineProgress(50), 500);
       const t2 = setTimeout(() => setPipelineProgress(75), 1200);
 
-      await uploadDocument(selectedFile);
+      await uploadDocument(selectedFile, adminToken);
 
       clearTimeout(t1);
       clearTimeout(t2);
@@ -207,6 +207,11 @@ export default function AdminIngestionPage({ onBackToResearch }) {
       await refreshAdminData();
     } catch (err) {
       setPipelineRunning(false);
+      if (err.status === 401 && onAuthExpired) {
+        alert('Sesi Admin telah berakhir. Silakan login kembali.');
+        onAuthExpired();
+        return;
+      }
       alert(`Gagal memproses ingesti berkas: ${err.message}`);
     }
   };

@@ -16,7 +16,9 @@ async function handleResponse(response) {
     } catch {
       // response bukan JSON
     }
-    throw new Error(errorMessage);
+    const err = new Error(errorMessage);
+    err.status = response.status;
+    throw err;
   }
   return response.json();
 }
@@ -82,13 +84,14 @@ export async function fetchFilterOptions() {
 /**
  * 4. Mengirim pertanyaan analisis keuangan ke RAG Pipeline (FastAPI -> ChromaDB -> Gemini)
  */
-export async function sendChatMessage({ question, ticker, year, quarter, top_k = 3 }) {
+export async function sendChatMessage({ question, ticker, year, quarter, top_k = 3, history = [] }) {
   const payload = {
     question,
     ticker: Array.isArray(ticker) && ticker.length > 0 ? ticker : (ticker || null),
     year: Array.isArray(year) && year.length > 0 ? year : (year || null),
     quarter: Array.isArray(quarter) && quarter.length > 0 ? quarter : (quarter || null),
-    top_k
+    top_k,
+    history: Array.isArray(history) && history.length > 0 ? history : null
   };
 
   const res = await fetch(`${API_BASE_URL}/api/chat`, {
@@ -117,14 +120,48 @@ export async function fetchDocuments() {
 }
 
 /**
- * 6. Mengunggah berkas laporan keuangan baru ke server & mengindeks ke ChromaDB
+ * 6. Autentikasi Admin (Login & Logout)
  */
-export async function uploadDocument(file) {
+export async function loginAdmin(username, password) {
+  const res = await fetch(`${API_BASE_URL}/api/admin/login`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ username, password })
+  });
+  return handleResponse(res);
+}
+
+export async function logoutAdmin(adminToken) {
+  if (!adminToken) return;
+  try {
+    await fetch(`${API_BASE_URL}/api/admin/logout`, {
+      method: 'POST',
+      headers: {
+        'X-Admin-Token': adminToken
+      }
+    });
+  } catch {
+    // Abaikan jika server sedang offline saat logout
+  }
+}
+
+/**
+ * 7. Mengunggah berkas laporan keuangan baru ke server & mengindeks ke ChromaDB (Khusus Admin)
+ */
+export async function uploadDocument(file, adminToken) {
   const formData = new FormData();
   formData.append('file', file);
 
+  const headers = {};
+  if (adminToken) {
+    headers['X-Admin-Token'] = adminToken;
+  }
+
   const res = await fetch(`${API_BASE_URL}/api/documents/upload`, {
     method: 'POST',
+    headers,
     body: formData
   });
 
