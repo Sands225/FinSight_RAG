@@ -171,6 +171,8 @@ def get_embedding_function():
                 model_name=EMBEDDING_MODEL_NAME,
                 dimension=EMBEDDING_DIMENSION,
             )
+        elif not EMBEDDING_MODEL_NAME or EMBEDDING_MODEL_NAME.strip().lower() in ("default", "onnx"):
+            _EMBEDDING_FN = embedding_functions.DefaultEmbeddingFunction()
         else:
             try:
                 _EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
