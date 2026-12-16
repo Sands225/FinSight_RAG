@@ -61,7 +61,7 @@ export default function App() {
     if (!activeSession) return;
     const formattedDate = new Date().toLocaleDateString('id-ID', { dateStyle: 'long' });
     let exportText = `# Laporan FinSight AI: ${activeSession.title}\nTanggal Ekspor: ${formattedDate}\n\n`;
-    
+
     activeSession.messages.forEach((msg) => {
       if (msg.role === 'user') {
         exportText += `## Pertanyaan Analis:\n${msg.content}\n\n`;

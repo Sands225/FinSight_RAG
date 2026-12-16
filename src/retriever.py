@@ -2,8 +2,10 @@ import os
 import re
 import json
 import math
+import time
 import chromadb
 from chromadb.utils import embedding_functions
+from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
 from dotenv import load_dotenv
 
 try:
@@ -75,6 +77,66 @@ def build_embedding_summary(doc_content: str, metadata: dict) -> str:
 _CHROMA_CLIENT = None
 _EMBEDDING_FN = None
 
+
+class GeminiEmbeddingFunction(EmbeddingFunction):
+    """ChromaDB EmbeddingFunction ringan berbasis Google Gemini Embedding API (tanpa PyTorch)."""
+
+    def __init__(self, model_name: str = "gemini-embedding-001", dimension: int = 0, batch_size: int = 80):
+        from google import genai
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY wajib diset di .env untuk menggunakan Gemini Embedding API.")
+        self.client = genai.Client(api_key=api_key)
+        self.model_name = model_name
+        self.dimension = int(dimension) if dimension else 0
+        self.batch_size = batch_size
+
+    def __call__(self, input: Documents) -> Embeddings:
+        from google.genai import types
+        texts = [str(t) if t else " " for t in input]
+        all_embeddings: Embeddings = []
+
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
+            cfg = (
+                types.EmbedContentConfig(output_dimensionality=self.dimension)
+                if self.dimension > 0
+                else None
+            )
+            last_err = None
+            for attempt in range(4):
+                try:
+                    resp = self.client.models.embed_content(
+                        model=self.model_name,
+                        contents=batch,
+                        config=cfg,
+                    )
+                    all_embeddings.extend([list(e.values) for e in resp.embeddings])
+                    last_err = None
+                    break
+                except Exception as e:
+                    last_err = e
+                    err_str = str(e)
+                    is_transient = any(k in err_str for k in ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE"))
+                    if is_transient and attempt < 3:
+                        time.sleep(2 ** (attempt + 1))
+                        continue
+                    raise
+            if last_err is not None:
+                raise last_err
+            if start + self.batch_size < len(texts):
+                time.sleep(0.4)
+
+        return all_embeddings
+
+
+def _is_gemini_embedding(model_name: str | None) -> bool:
+    if not model_name:
+        return False
+    m = model_name.strip().lower()
+    return m.startswith(("gemini-embedding", "models/gemini-embedding", "text-embedding-"))
+
+
 def get_chroma_client():
     global _CHROMA_CLIENT
     if _CHROMA_CLIENT is None:
@@ -84,14 +146,20 @@ def get_chroma_client():
 def get_embedding_function():
     global _EMBEDDING_FN
     if _EMBEDDING_FN is None:
-        try:
-            _EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
+        if _is_gemini_embedding(EMBEDDING_MODEL_NAME):
+            _EMBEDDING_FN = GeminiEmbeddingFunction(
                 model_name=EMBEDDING_MODEL_NAME,
-                device="cpu"
+                dimension=EMBEDDING_DIMENSION,
             )
-        except Exception:
-            # Fallback ke built-in ONNX embedding ChromaDB jika PyTorch belum terpasang
-            _EMBEDDING_FN = embedding_functions.DefaultEmbeddingFunction()
+        else:
+            try:
+                _EMBEDDING_FN = embedding_functions.SentenceTransformerEmbeddingFunction(
+                    model_name=EMBEDDING_MODEL_NAME,
+                    device="cpu"
+                )
+            except Exception:
+                # Fallback ke built-in ONNX embedding ChromaDB jika PyTorch belum terpasang
+                _EMBEDDING_FN = embedding_functions.DefaultEmbeddingFunction()
     return _EMBEDDING_FN
 
 def get_chroma_collection(collection_name: str = COLLECTION_NAME, with_embeddings: bool = True):

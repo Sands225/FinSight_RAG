@@ -8,7 +8,7 @@ from google.genai import types
 # Pastikan import retriever dapat berjalan baik dari folder root maupun src
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from retriever import search_financial_docs, search_with_query_planner
-from query_planner import rewrite_followup_query
+from query_planner import rewrite_followup_query, check_non_financial_intent
 from tools import FINANCIAL_TOOLS, needs_financial_calculator
 
 # Muat environment variable dari .env
@@ -46,6 +46,8 @@ ATURAN KETAT ANALISIS KEUANGAN:
    - Jika menyajikan rincian per periode menggunakan poin daftar (bullet/numbered):
      * Setiap kuartal/periode WAJIB ditulis pada baris baru terpisah, jangan pernah menggabungkan beberapa kuartal ke dalam satu paragraf bersambung.
      * Berikan jeda baris kosong antar sub-bagian agar tampilan terpisah dengan jelas.
+7. PERTANYAAN DI LUAR TOPIK KEUANGAN:
+   - Jika pertanyaan pengguna sama sekali tidak berkaitan dengan laporan keuangan, akuntansi, atau emiten BEI (misalnya resep masakan, pemrograman, hiburan, atau pengetahuan umum), tolak dengan sopan tanpa mengutip dokumen laporan keuangan ([1], [2]) dan arahkan kembali ke topik analisis keuangan.
 """
 
 def format_retrieved_context(retrieved_docs: list) -> str:
@@ -99,6 +101,12 @@ def answer_query(
     serta Agentic Financial Calculator Tools (Smart Gating).
     Mengembalikan tuple: (jawaban_teks, daftar_dokumen_sumber).
     """
+    # Guardrail cepat untuk sapaan / ucapan terima kasih / topik jelas di luar keuangan (0 token LLM)
+    if retrieved_docs is None:
+        guard = check_non_financial_intent(query)
+        if guard is not None:
+            return guard["reply"], []
+
     if not client:
         return "[ERROR]: GEMINI_API_KEY belum dikonfigurasi di file .env.", []
 

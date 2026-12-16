@@ -147,6 +147,115 @@ def rewrite_followup_query(query: str, history: list[dict] = None) -> str:
     return f"{q_clean} (konteks sebelumnya: {last_user_q[:160]})"
 
 
+_FINANCIAL_DOMAIN_HINTS = (
+    "laba", "rugi", "aset", "liabilitas", "ekuitas", "kas", "arus kas", "neraca",
+    "pendapatan", "beban", "bunga", "kredit", "pinjaman", "giro", "tabungan",
+    "deposito", "dpk", "modal", "dividen", "saham", "eps", "nim", "roe", "roa",
+    "ldr", "npl", "car", "bopo", "casa", "psak", "kebijakan", "akuntansi",
+    "laporan", "keuangan", "finansial", "emiten", "bank", "kuartal", "tahunan",
+    "periode", "sheet", "pos akun", "penyusutan", "pajak", "syariah", "wadiah",
+    "wakalah", "syirkah", "bbca", "bbni", "bbri", "bmri", "bca", "bni", "bri",
+    "mandiri", "bei", "idx", "rasio", "margin", "marjin", "pertumbuhan",
+)
+
+_OFF_TOPIC_PATTERNS = (
+    r"\bkode\s+(python|java|js|javascript|c\+\+|php|html|css|sql)\b",
+    r"\b(buatkan|bikin|tulis)\s+(kode|coding|script|program|puisi|cerpen|pantun|lirik|lagu|esai)\b",
+    r"\b(resep\s+masak|resep\s+\w+|cuaca\s+hari\s+ini|ramalan\s+zodiak|film\s+bagus|main\s+game)\b",
+    r"\b(programming|debugging|react|fastapi|docker|kubernetes)\b",
+)
+
+
+def check_non_financial_intent(query: str) -> dict | None:
+    """
+    Guardrail cepat (0 token LLM, 0 query ChromaDB) untuk menangani:
+      1. Sapaan / small-talk ("hai", "halo", "tes", dll.)
+      2. Ucapan terima kasih / penutup ("makasih", "terima kasih", "oke")
+      3. Pertanyaan identitas bot ("siapa kamu", "bisa apa")
+      4. Permintaan jelas di luar domain keuangan (misal coding, resep, puisi)
+
+    Mengembalikan dict {"intent": ..., "reply": ...} jika ditangani langsung,
+    atau None jika pertanyaan perlu diproses oleh pipeline RAG keuangan.
+    """
+    q_raw = str(query or "").strip()
+    if not q_raw:
+        return {
+            "intent": "empty",
+            "reply": "Silakan masukkan pertanyaan seputar laporan keuangan emiten BEI yang ingin Anda analisis.",
+        }
+
+    q_clean = re.sub(r"[^\w\s]", "", q_raw.lower()).strip()
+    words = q_clean.split()
+
+    # Jika mengandung istilah keuangan/emiten (word-boundary), selalu teruskan ke RAG
+    if any(re.search(rf"\b{re.escape(hint)}\b", q_clean) for hint in _FINANCIAL_DOMAIN_HINTS):
+        return None
+
+    # 1. Sapaan / tes koneksi
+    greeting_exact = {
+        "hai", "hi", "halo", "hello", "hey", "hei", "p", "ping", "tes", "test",
+        "pagi", "selamat pagi", "siang", "selamat siang", "sore", "selamat sore",
+        "malam", "selamat malam", "assalamualaikum", "assalamu alaikum",
+        "halo finsight", "hai finsight", "hi finsight",
+    }
+    if q_clean in greeting_exact or (len(words) <= 3 and words and words[0] in {"hai", "hi", "halo", "hello", "hey"}):
+        return {
+            "intent": "greeting",
+            "reply": (
+                "Halo! Saya **FinSight**, asisten analisis laporan keuangan emiten Bursa Efek Indonesia (BEI).\n\n"
+                "Anda dapat langsung menanyakan data atau perbandingan dari laporan keuangan yang tersedia, misalnya:\n"
+                "- *Berapa laba bersih BBCA pada Q1 2026 dibandingkan periode sebelumnya?*\n"
+                "- *Bandingkan total aset dan kas BBCA dan BBNI pada Q1 2026.*\n"
+                "- *Bagaimana rincian pinjaman berdasarkan sektor ekonomi BBCA Q1 2026?*"
+            ),
+        }
+
+    # 2. Ucapan terima kasih / penutup singkat
+    thanks_exact = {
+        "terima kasih", "makasih", "makasi", "thanks", "thank you", "thx", "tq",
+        "oke", "ok", "okay", "sip", "siap", "mantap", "baik", "noted",
+        "oke makasih", "ok terima kasih", "terima kasih banyak",
+    }
+    if q_clean in thanks_exact:
+        return {
+            "intent": "thanks",
+            "reply": "Sama-sama! Jika ada pos akun, rasio, atau perbandingan laporan keuangan lain yang ingin dianalisis, silakan tanyakan kapan saja.",
+        }
+
+    # 3. Identitas / bantuan
+    identity_patterns = (
+        r"\bsiapa\s+(kamu|anda)\b",
+        r"\b(kamu|anda)\s+siapa\b",
+        r"\bapa\s+itu\s+finsight\b",
+        r"\bbisa\s+(apa|bantu\s+apa)\b",
+        r"^(help|bantuan|menu)$",
+    )
+    if any(re.search(p, q_clean) for p in identity_patterns):
+        return {
+            "intent": "identity",
+            "reply": (
+                "Saya **FinSight**, asisten AI berbasis RAG khusus analisis laporan keuangan XBRL emiten BEI.\n\n"
+                "Saya dapat membantu Anda menelusuri:\n"
+                "- **Laporan Keuangan Utama**: Neraca (Posisi Keuangan), Laba Rugi, Arus Kas, dan Perubahan Ekuitas.\n"
+                "- **Catatan & Rincian**: Aset tetap, rincian pinjaman per sektor/tipe/mata uang, giro, tabungan, deposito, dan kebijakan akuntansi.\n"
+                "- **Perbandingan & Kalkulasi**: Perbandingan lintas bank/periode serta perhitungan pertumbuhan dan rasio keuangan bersitasi."
+            ),
+        }
+
+    # 4. Permintaan jelas di luar domain keuangan
+    if any(re.search(p, q_raw.lower()) for p in _OFF_TOPIC_PATTERNS):
+        return {
+            "intent": "out_of_domain",
+            "reply": (
+                "Maaf, **FinSight** dirancang khusus untuk analisis laporan keuangan dan akuntansi emiten BEI, "
+                "sehingga saya tidak dapat membantu permintaan di luar topik keuangan.\n\n"
+                "Silakan ajukan pertanyaan terkait neraca, laba rugi, arus kas, rasio keuangan, atau catatan laporan keuangan emiten yang tersedia."
+            ),
+        }
+
+    return None
+
+
 def plan_queries(
     query: str,
     ticker=None,
