@@ -81,7 +81,7 @@ _EMBEDDING_FN = None
 class GeminiEmbeddingFunction(EmbeddingFunction):
     """ChromaDB EmbeddingFunction ringan berbasis Google Gemini Embedding API (tanpa PyTorch)."""
 
-    def __init__(self, model_name: str = "gemini-embedding-001", dimension: int = 0, batch_size: int = 80):
+    def __init__(self, model_name: str = "gemini-embedding-001", dimension: int = 0, batch_size: int = 50):
         from google import genai
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
@@ -104,7 +104,7 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
                 else None
             )
             last_err = None
-            for attempt in range(4):
+            for attempt in range(8):
                 try:
                     resp = self.client.models.embed_content(
                         model=self.model_name,
@@ -118,14 +118,17 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
                     last_err = e
                     err_str = str(e)
                     is_transient = any(k in err_str for k in ("429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE"))
-                    if is_transient and attempt < 3:
-                        time.sleep(2 ** (attempt + 1))
+                    if is_transient and attempt < 7:
+                        m = re.search(r"retry in (\d+(?:\.\d+)?)s", err_str, re.IGNORECASE)
+                        wait_sec = (float(m.group(1)) + 3.0) if m else min(65.0, 15.0 * (attempt + 1))
+                        print(f"  [Rate Limit 429] Menunggu {wait_sec:.1f} detik sebelum lanjut (percobaan {attempt + 1}/7)...")
+                        time.sleep(wait_sec)
                         continue
                     raise
             if last_err is not None:
                 raise last_err
             if start + self.batch_size < len(texts):
-                time.sleep(0.4)
+                time.sleep(1.0)
 
         return all_embeddings
 
@@ -135,6 +138,23 @@ def _is_gemini_embedding(model_name: str | None) -> bool:
         return False
     m = model_name.strip().lower()
     return m.startswith(("gemini-embedding", "models/gemini-embedding", "text-embedding-"))
+
+
+def _get_chunk_params() -> dict:
+    """Ukuran child chunk adaptif: besar untuk Gemini (2.048 token), ringkas untuk MiniLM (128 token)."""
+    if _is_gemini_embedding(EMBEDDING_MODEL_NAME):
+        return {
+            "max_table_rows": 40,
+            "overlap_rows": 4,
+            "max_narrative_chars": 2400,
+            "overlap_chars": 250,
+        }
+    return {
+        "max_table_rows": 8,
+        "overlap_rows": 2,
+        "max_narrative_chars": 420,
+        "overlap_chars": 80,
+    }
 
 
 def get_chroma_client():
@@ -473,19 +493,35 @@ def build_vector_store(
             pass
     collection = get_chroma_collection(collection_name)
 
+    chunk_params = _get_chunk_params()
     ids, documents_for_embedding, metadatas = [], [], []
     for parent in parent_chunks:
-        for child in split_into_child_chunks(parent):
+        for child in split_into_child_chunks(parent, **chunk_params):
             ids.append(child["id"])
             documents_for_embedding.append(child["content"])
             metadatas.append(child["metadata"])
+
+    # Jika reset=False, lewati ID yang sudah tersimpan agar proses dapat dilanjutkan (resumable)
+    if not reset and collection.count() > 0:
+        existing_ids = set(collection.get(include=[])["ids"])
+        filtered = [
+            (cid, doc, meta)
+            for cid, doc, meta in zip(ids, documents_for_embedding, metadatas)
+            if cid not in existing_ids
+        ]
+        if not filtered:
+            print(f"[2/2] Seluruh {len(ids)} child chunks sudah terindeks di ChromaDB.")
+            return
+        ids, documents_for_embedding, metadatas = map(list, zip(*filtered))
+        print(f"[Resume] Melanjutkan {len(ids)} child chunks yang belum terindeks...")
 
     print(
         f"[1/2] Parent-Child Chunking: {len(parent_chunks)} parent chunks -> "
         f"{len(ids)} child chunks untuk di-embed..."
     )
 
-    batch_size = 200
+    is_gemini = _is_gemini_embedding(EMBEDDING_MODEL_NAME)
+    batch_size = 50 if is_gemini else 200
     total = len(ids)
     for start_idx in range(0, total, batch_size):
         end_idx = min(start_idx + batch_size, total)
@@ -495,6 +531,8 @@ def build_vector_store(
             metadatas=metadatas[start_idx:end_idx]
         )
         print(f"  -> Progress: {end_idx}/{total} child chunks tersimpan...")
+        if is_gemini and end_idx < total:
+            time.sleep(2.0)
 
     print(f"[2/2] Selesai! Total child chunks tersimpan di ChromaDB: {collection.count()}")
 
@@ -505,6 +543,7 @@ def index_document_chunks(chunks: list, collection_name: str = COLLECTION_NAME) 
         return 0
     store = _load_parent_store()
     collection = get_chroma_collection(collection_name)
+    chunk_params = _get_chunk_params()
     ids, documents_for_embedding, metadatas = [], [], []
 
     for parent in chunks:
@@ -512,12 +551,13 @@ def index_document_chunks(chunks: list, collection_name: str = COLLECTION_NAME) 
             "content": compact_markdown_table(parent["page_content"]),
             "metadata": parent["metadata"],
         }
-        for child in split_into_child_chunks(parent):
+        for child in split_into_child_chunks(parent, **chunk_params):
             ids.append(child["id"])
             documents_for_embedding.append(child["content"])
             metadatas.append(child["metadata"])
 
-    batch_size = 200
+    is_gemini = _is_gemini_embedding(EMBEDDING_MODEL_NAME)
+    batch_size = 50 if is_gemini else 200
     total = len(ids)
     for start_idx in range(0, total, batch_size):
         end_idx = min(start_idx + batch_size, total)
@@ -526,6 +566,8 @@ def index_document_chunks(chunks: list, collection_name: str = COLLECTION_NAME) 
             documents=documents_for_embedding[start_idx:end_idx],
             metadatas=metadatas[start_idx:end_idx]
         )
+        if is_gemini and end_idx < total:
+            time.sleep(2.0)
     return total
 
 def _tokenize_for_bm25(text: str, extra_stopwords: set = None) -> list[str]:
