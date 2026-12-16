@@ -81,7 +81,7 @@ _EMBEDDING_FN = None
 class GeminiEmbeddingFunction(EmbeddingFunction):
     """ChromaDB EmbeddingFunction ringan berbasis Google Gemini Embedding API (tanpa PyTorch)."""
 
-    def __init__(self, model_name: str = "gemini-embedding-001", dimension: int = 0, batch_size: int = 50):
+    def __init__(self, model_name: str = "gemini-embedding-001", dimension: int = 0, batch_size: int = 10):
         from google import genai
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
@@ -521,7 +521,7 @@ def build_vector_store(
     )
 
     is_gemini = _is_gemini_embedding(EMBEDDING_MODEL_NAME)
-    batch_size = 50 if is_gemini else 200
+    batch_size = 10 if is_gemini else 200
     total = len(ids)
     for start_idx in range(0, total, batch_size):
         end_idx = min(start_idx + batch_size, total)
@@ -557,7 +557,7 @@ def index_document_chunks(chunks: list, collection_name: str = COLLECTION_NAME) 
             metadatas.append(child["metadata"])
 
     is_gemini = _is_gemini_embedding(EMBEDDING_MODEL_NAME)
-    batch_size = 50 if is_gemini else 200
+    batch_size = 10 if is_gemini else 200
     total = len(ids)
     for start_idx in range(0, total, batch_size):
         end_idx = min(start_idx + batch_size, total)
